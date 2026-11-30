@@ -119,12 +119,12 @@ class SmcException : public std::runtime_error
 	//
 public:
 	// Destructor.
-	virtual ~SmcException() throw(){};
+	virtual ~SmcException() throw() {};
 
 protected:
 	// Constructor.
 	SmcException(const std::string& reason)
-	    : std::runtime_error(reason){};
+	    : std::runtime_error(reason) {};
 
 private:
 	// Default construction not allowed.
@@ -147,10 +147,10 @@ class PushOnFullStateStackException : public SmcException
 public:
 	// Default constructor.
 	PushOnFullStateStackException()
-	    : SmcException("cannot push on full state stack"){};
+	    : SmcException("cannot push on full state stack") {};
 
 	// Destructor.
-	virtual ~PushOnFullStateStackException() throw(){};
+	virtual ~PushOnFullStateStackException() throw() {};
 
 protected:
 private:
@@ -173,10 +173,10 @@ class PopOnEmptyStateStackException : public SmcException
 public:
 	// Default constructor.
 	PopOnEmptyStateStackException()
-	    : SmcException("no state to pop from state stack"){};
+	    : SmcException("no state to pop from state stack") {};
 
 	// Destructor.
-	virtual ~PopOnEmptyStateStackException() throw(){};
+	virtual ~PopOnEmptyStateStackException() throw() {};
 
 protected:
 private:
@@ -200,10 +200,10 @@ class StateUndefinedException : public SmcException
 public:
 	// Default constructor.
 	StateUndefinedException()
-	    : SmcException("transition invoked while in transition"){};
+	    : SmcException("transition invoked while in transition") {};
 
 	// Destructor.
-	virtual ~StateUndefinedException() throw(){};
+	virtual ~StateUndefinedException() throw() {};
 
 protected:
 private:
@@ -225,18 +225,18 @@ class TransitionUndefinedException : public SmcException
 public:
 	// Default constructor.
 	TransitionUndefinedException()
-	    : SmcException("no such transition in current state"), _state(NULL), _transition(NULL){};
+	    : SmcException("no such transition in current state"), _state(NULL), _transition(NULL) {};
 
 	// Construct an exception using the specified state
 	// and transition.
 	TransitionUndefinedException(const char* state,
 	                             const char* transition)
-	    : SmcException("no such transition in current state"), _state(copyString(state)), _transition(copyString(transition)){};
+	    : SmcException("no such transition in current state"), _state(copyString(state)), _transition(copyString(transition)) {};
 
 	// Copy constructor.
 	TransitionUndefinedException(
 	    const TransitionUndefinedException& ex)
-	    : SmcException("no such transition in current state"), _state(copyString(ex._state)), _transition(copyString(ex._transition)){};
+	    : SmcException("no such transition in current state"), _state(copyString(ex._state)), _transition(copyString(ex._transition)) {};
 
 	// Destructor.
 	virtual ~TransitionUndefinedException() throw()
@@ -314,22 +314,22 @@ class IndexOutOfBoundsException : public SmcException
 public:
 	// Default constructor.
 	IndexOutOfBoundsException()
-	    : SmcException("index out of bounds"), _index(0), _minIndex(0), _maxIndex(0){};
+	    : SmcException("index out of bounds"), _index(0), _minIndex(0), _maxIndex(0) {};
 
 	// Constructs an exception using the specified index,
 	// minimum index and maximum index.
 	IndexOutOfBoundsException(const int index,
 	                          const int minIndex,
 	                          const int maxIndex)
-	    : SmcException("index out of bounds"), _index(index), _minIndex(minIndex), _maxIndex(maxIndex){};
+	    : SmcException("index out of bounds"), _index(index), _minIndex(minIndex), _maxIndex(maxIndex) {};
 
 	// Copy constructor.
 	IndexOutOfBoundsException(
 	    const IndexOutOfBoundsException& ex)
-	    : SmcException("index out of bounds"), _index(ex._index), _minIndex(ex._minIndex), _maxIndex(ex._maxIndex){};
+	    : SmcException("index out of bounds"), _index(ex._index), _minIndex(ex._minIndex), _maxIndex(ex._maxIndex) {};
 
 	// Destructor.
-	virtual ~IndexOutOfBoundsException() throw(){};
+	virtual ~IndexOutOfBoundsException() throw() {};
 
 	// Assignment operator.
 	const IndexOutOfBoundsException&
@@ -428,8 +428,8 @@ protected:
 private:
 	// Make the default and copy constructors private to
 	// prevent their use.
-	State(){};
-	State(const State&){};
+	State() {};
+	State(const State&) {};
 
 	//-----------------------------------------------------------
 	// Member data.
@@ -461,7 +461,7 @@ private:
 		//
 	public:
 		StateEntry(State* state, StateEntry* next)
-		    : _state(state), _next(next){};
+		    : _state(state), _next(next) {};
 
 		~StateEntry()
 		{
@@ -752,8 +752,7 @@ public:
 
 		for (state_ptr = _state_stack, retval = 0;
 		     state_ptr != NULL;
-		     state_ptr = state_ptr->getNext(), ++retval)
-			;
+		     state_ptr = state_ptr->getNext(), ++retval);
 
 		return (retval);
 	}
@@ -860,7 +859,7 @@ protected:
 #else
 	    _debug_flag(false)
 #endif  // SMC_USES_IOSTREAMS
-	          {};
+	{};
 
 private:
 	// I don't believe that it makes sense to copy a
@@ -870,7 +869,7 @@ private:
 	// the FSM's initial state. Therefore, the copy
 	// constructor is private in order to prevent it
 	// being used.
-	FSMContext(const FSMContext&){};
+	FSMContext(const FSMContext&) {};
 
 	//-----------------------------------------------------------
 	// Member data
