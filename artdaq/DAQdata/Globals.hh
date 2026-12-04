@@ -163,6 +163,6 @@ public:
 };
 }  // namespace artdaq
 
-#include "tracemf.h"
+#include "TRACE/tracemf.h"
 
 #endif  // ARTDAQ_DAQDATA_GLOBALS_HH
