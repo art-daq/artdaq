@@ -1079,11 +1079,11 @@ eintr1:
 		strftime(str, sizeof(str), "%FT%T", localtime(&tv.tv_sec));
 		// fprintf(outfp, "%s.%ld", str, tv.tv_usec/100000 );
 		fprintf(outfp, "%s", str);
-		std::string prv_file;
+		std::string prv_file = "";
+		char const *awk_file = nullptr;
 		for (size_t ii = 0; ii < stats.size(); ++ii)
 		{
 			TRACE(TLVL_DEBUG + 0, "main lp=%d start stat%zd", lp, ii);
-			char const *awk_file;
 			if (ii < (2 * opt_cmd.size()))
 			{  // For each cmd, the
 				// /proc/<pid>/stat file

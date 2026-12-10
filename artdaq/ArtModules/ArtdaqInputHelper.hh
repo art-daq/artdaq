@@ -436,9 +436,16 @@ void art::ArtdaqInputHelper<U>::readInitMessage()
 	}
 }
 
+#ifdef __clang__
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdtor-name"
+#endif
 template<typename U>
-art::ArtdaqInputHelper<U>::~ArtdaqInputHelper()  // NOLINT
+art::ArtdaqInputHelper<U>::~ArtdaqInputHelper()
 {}
+#ifdef __clang__
+#pragma clang diagnostic pop
+#endif
 
 template<typename U>
 void art::ArtdaqInputHelper<U>::closeCurrentFile()

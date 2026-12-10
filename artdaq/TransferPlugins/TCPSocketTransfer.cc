@@ -928,7 +928,7 @@ artdaq::TransferInterface::CopyStatus artdaq::TCPSocketTransfer::sendData_(const
 		TLOG(TLVL_ERROR) << GetTraceName() << "sendFragment program error: too many bytes transferred";
 	}
 
-	sts = total_written_bytes - sizeof(MessHead);
+	sts = total_written_bytes - static_cast<ssize_t>(sizeof(MessHead));
 
 	TLOG(TLVL_DEBUG + 44) << GetTraceName() << "sendFragment sts=" << sts;
 	return TransferInterface::CopyStatus::kSuccess;

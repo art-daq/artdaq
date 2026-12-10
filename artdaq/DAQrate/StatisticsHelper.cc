@@ -3,6 +3,7 @@
 #include "fhiclcpp/ParameterSet.h"
 
 #include <algorithm>
+#include <memory>
 
 // This class is really nothing more than a collection of code that
 // would be repeated throughout artdaq "application" classes if it
@@ -49,8 +50,8 @@ bool artdaq::StatisticsHelper::
 		for (const auto& idx : monitored_quantity_name_list_)
 		{
 			artdaq::MonitoredQuantityPtr
-			    mqPtr(new artdaq::MonitoredQuantity(monitorBinSize,
-			                                        monitorWindow));
+			    mqPtr = std::make_shared<artdaq::MonitoredQuantity>(monitorBinSize,
+			                                        monitorWindow);
 			artdaq::StatisticsCollection::getInstance().addMonitoredQuantity(idx, mqPtr);
 		}
 	}
