@@ -369,7 +369,8 @@ void artdaq::CommandableFragmentGenerator::pause()
 #pragma message "Using default implementation of CommandableFragmentGenerator::pause()"
 }
 
-void artdaq::CommandableFragmentGenerator::resume(){
+void artdaq::CommandableFragmentGenerator::resume()
+{
 #pragma message "Using default implementation of CommandableFragmentGenerator::resume()"
 }
 

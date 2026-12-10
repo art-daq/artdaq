@@ -68,8 +68,8 @@ private:
 
 	void write(EventPrincipal& /*ep*/) override;
 
-	void writeRun(RunPrincipal& /*r*/) override{};
-	void writeSubRun(SubRunPrincipal& /*sr*/) override{};
+	void writeRun(RunPrincipal& /*r*/) override {};
+	void writeSubRun(SubRunPrincipal& /*sr*/) override {};
 
 	void initialize_FILE_();
 

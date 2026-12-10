@@ -38,10 +38,10 @@ class CommandableState : public statemap::State
 {
 public:
 	CommandableState(const char* const name, const int stateId)
-	    : statemap::State(name, stateId){};
+	    : statemap::State(name, stateId) {};
 
-	virtual void Entry(CommandableContext&){};
-	virtual void Exit(CommandableContext&){};
+	virtual void Entry(CommandableContext&) {};
+	virtual void Exit(CommandableContext&) {};
 
 	virtual void in_run_failure(CommandableContext& context);
 	virtual void init(CommandableContext& context, fhicl::ParameterSet const& pset, uint64_t timeout, uint64_t timestamp);
@@ -68,7 +68,7 @@ class Main_Default : public CommandableState
 {
 public:
 	Main_Default(const char* const name, const int stateId)
-	    : CommandableState(name, stateId){};
+	    : CommandableState(name, stateId) {};
 
 	virtual void init(CommandableContext& context, fhicl::ParameterSet const& pset, uint64_t timeout, uint64_t timestamp);
 	virtual void start(CommandableContext& context, art::RunID id, uint64_t timeout, uint64_t timestamp);
@@ -84,7 +84,7 @@ class Main_Booted : public Main_Default
 {
 public:
 	Main_Booted(const char* const name, const int stateId)
-	    : Main_Default(name, stateId){};
+	    : Main_Default(name, stateId) {};
 
 	virtual void Entry(CommandableContext&);
 	virtual void init(CommandableContext& context, fhicl::ParameterSet const& pset, uint64_t timeout, uint64_t timestamp);
@@ -96,7 +96,7 @@ class Main_Initialized : public Main_Default
 {
 public:
 	Main_Initialized(const char* const name, const int stateId)
-	    : Main_Default(name, stateId){};
+	    : Main_Default(name, stateId) {};
 
 	virtual void init(CommandableContext& context, fhicl::ParameterSet const& pset, uint64_t timeout, uint64_t timestamp);
 	virtual void reinit(CommandableContext& context, fhicl::ParameterSet const& pset, uint64_t timeout, uint64_t timestamp);
@@ -114,7 +114,7 @@ class InitializedMap_Default : public CommandableState
 {
 public:
 	InitializedMap_Default(const char* const name, const int stateId)
-	    : CommandableState(name, stateId){};
+	    : CommandableState(name, stateId) {};
 
 	virtual void init(CommandableContext& context, fhicl::ParameterSet const& pset, uint64_t timeout, uint64_t timestamp);
 	virtual void start(CommandableContext& context, art::RunID id, uint64_t timeout, uint64_t timestamp);
@@ -130,7 +130,7 @@ class InitializedMap_Ready : public InitializedMap_Default
 {
 public:
 	InitializedMap_Ready(const char* const name, const int stateId)
-	    : InitializedMap_Default(name, stateId){};
+	    : InitializedMap_Default(name, stateId) {};
 
 	virtual void init(CommandableContext& context, fhicl::ParameterSet const& pset, uint64_t timeout, uint64_t timestamp);
 	virtual void reinit(CommandableContext& context, fhicl::ParameterSet const& pset, uint64_t timeout, uint64_t timestamp);
@@ -143,7 +143,7 @@ class InitializedMap_InRun : public InitializedMap_Default
 {
 public:
 	InitializedMap_InRun(const char* const name, const int stateId)
-	    : InitializedMap_Default(name, stateId){};
+	    : InitializedMap_Default(name, stateId) {};
 
 	virtual void Exit(CommandableContext&);
 	virtual void stop(CommandableContext& context, uint64_t timeout, uint64_t timestamp);
@@ -161,7 +161,7 @@ class InRunMap_Default : public CommandableState
 {
 public:
 	InRunMap_Default(const char* const name, const int stateId)
-	    : CommandableState(name, stateId){};
+	    : CommandableState(name, stateId) {};
 
 	virtual void init(CommandableContext& context, fhicl::ParameterSet const& pset, uint64_t timeout, uint64_t timestamp);
 	virtual void start(CommandableContext& context, art::RunID id, uint64_t timeout, uint64_t timestamp);
@@ -177,7 +177,7 @@ class InRunMap_Running : public InRunMap_Default
 {
 public:
 	InRunMap_Running(const char* const name, const int stateId)
-	    : InRunMap_Default(name, stateId){};
+	    : InRunMap_Default(name, stateId) {};
 
 	virtual void in_run_failure(CommandableContext& context);
 	virtual void pause(CommandableContext& context, uint64_t timeout, uint64_t timestamp);
@@ -188,7 +188,7 @@ class InRunMap_Paused : public InRunMap_Default
 {
 public:
 	InRunMap_Paused(const char* const name, const int stateId)
-	    : InRunMap_Default(name, stateId){};
+	    : InRunMap_Default(name, stateId) {};
 
 	virtual void resume(CommandableContext& context, uint64_t timeout, uint64_t timestamp);
 	virtual void stop(CommandableContext& context, uint64_t timeout, uint64_t timestamp);
@@ -198,7 +198,7 @@ class InRunMap_InRunError : public InRunMap_Default
 {
 public:
 	InRunMap_InRunError(const char* const name, const int stateId)
-	    : InRunMap_Default(name, stateId){};
+	    : InRunMap_Default(name, stateId) {};
 
 	virtual void pause(CommandableContext& context, uint64_t timeout, uint64_t timestamp);
 	virtual void stop(CommandableContext& context, uint64_t timeout, uint64_t timestamp);
@@ -208,10 +208,10 @@ class CommandableContext : public statemap::FSMContext
 {
 public:
 	explicit CommandableContext(Commandable& owner)
-	    : FSMContext(Main::Booted), _owner(owner){};
+	    : FSMContext(Main::Booted), _owner(owner) {};
 
 	CommandableContext(Commandable& owner, const statemap::State& state)
-	    : FSMContext(state), _owner(owner){};
+	    : FSMContext(state), _owner(owner) {};
 
 	virtual void enterStartState()
 	{
