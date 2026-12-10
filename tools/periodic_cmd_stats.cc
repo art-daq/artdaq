@@ -75,7 +75,7 @@ enum
 
 #ifdef DO_TRACE
 #define TRACE_NAME "periodic_cmd_stats"
-#include "trace.h"
+#include "TRACE/trace.h"
 #else
 #include <cstdarg>  // va_list
 #include <cstring>  // memcpy
