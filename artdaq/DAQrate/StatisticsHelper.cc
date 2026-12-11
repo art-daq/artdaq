@@ -51,7 +51,7 @@ bool artdaq::StatisticsHelper::
 		{
 			artdaq::MonitoredQuantityPtr
 			    mqPtr = std::make_shared<artdaq::MonitoredQuantity>(monitorBinSize,
-			                                        monitorWindow);
+			                                                        monitorWindow);
 			artdaq::StatisticsCollection::getInstance().addMonitoredQuantity(idx, mqPtr);
 		}
 	}
