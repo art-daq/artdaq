@@ -401,10 +401,21 @@ void art::ArtdaqInputHelper<U>::readInitMessage()
 				{
 					for (auto& conf : thisProcessHistory)
 					{
+						// A process name may appear only once in a history. Senders that share a
+						// process name but differ in parameter set ID (e.g. many EventBuilders all
+						// named "EvB") would otherwise each add an entry, and every product of that
+						// process would then be found once per entry. history_ids is an ordered
+						// set, so which configuration is kept does not depend on arrival order.
 						if (auto e = fake_process_history.end();
-						    std::find(fake_process_history.begin(), e, conf) == e)
+						    std::find_if(fake_process_history.begin(), e,
+						                 [&conf](auto const& c) { return c.processName() == conf.processName(); }) == e)
 						{
 							fake_process_history.push_back(conf);
+						}
+						else
+						{
+							TLOG(TLVL_DEBUG + 33, "ArtdaqInputHelper") << "ArtdaqInputHelper: process name '" << conf.processName()
+							                                           << "' is already in the merged history, not adding it again";
 						}
 					}
 				}
