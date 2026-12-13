@@ -407,6 +407,7 @@ public:
 	 */
 	RawDataType* GetDroppedDataAddress(detail::RawFragmentHeader frag)
 	{
+		std::lock_guard<std::mutex> dlk(dropped_data_mutex_);
 		for (auto it = dropped_data_.begin(); it != dropped_data_.end(); ++it)
 		{
 			if (frag.operator==(it->first))  // TODO, ELF 5/26/2023: Workaround until artdaq_core can be fixed for C++20
@@ -539,6 +540,7 @@ private:
 	std::mutex init_fragments_mutex_;
 	std::unordered_map<Fragment::fragment_id_t, std::unordered_map<int, FragmentPtr>> init_fragment_map_;
 	bool init_frags_sent_{false};
+	std::mutex dropped_data_mutex_;  ///< Protects dropped_data_, which all receiver threads modify
 	std::list<std::pair<detail::RawFragmentHeader, FragmentPtr>> dropped_data_;
 
 	mutable std::mutex broadcast_mutex_;
