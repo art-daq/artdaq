@@ -923,6 +923,22 @@ void RootDAQOutFile::setRunAuxiliaryRangeSetID(RangeSet const& ranges)
 	insertIntoJoinTable(*rootFileDB_, InRun, runRSID_, eventRangesIDs);
 }
 
+void RootDAQOutFile::addToSubRunRangeSet(unsigned const rangeSetID, RangeSet const& ranges)
+{
+	std::lock_guard sentry{mutex_};
+	insertIntoEventRanges(*rootFileDB_, ranges);
+	auto const& eventRangesIDs = getExistingRangeSetIDs(*rootFileDB_, ranges);
+	insertIntoJoinTable(*rootFileDB_, InSubRun, rangeSetID, eventRangesIDs);
+}
+
+void RootDAQOutFile::addToRunRangeSet(unsigned const rangeSetID, RangeSet const& ranges)
+{
+	std::lock_guard sentry{mutex_};
+	insertIntoEventRanges(*rootFileDB_, ranges);
+	auto const& eventRangesIDs = getExistingRangeSetIDs(*rootFileDB_, ranges);
+	insertIntoJoinTable(*rootFileDB_, InRun, rangeSetID, eventRangesIDs);
+}
+
 template<BranchType BT>
 EDProduct const*
 RootDAQOutFile::getProduct(OutputHandle const& oh,

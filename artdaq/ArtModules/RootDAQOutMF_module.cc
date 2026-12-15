@@ -113,6 +113,8 @@ struct SubrunStats
 	size_t nEvents{0};
 	art::EventNumber_t firstEvent{std::numeric_limits<art::EventNumber_t>::max()};
 	art::EventNumber_t lastEvent{0};
+	// Every event number written; only filled when compactEventRanges is false.
+	std::vector<art::EventNumber_t> events{};
 };
 
 void writeSummaryFile(
@@ -255,6 +257,15 @@ public:
 		            "allow TFile::Close() of older files to overlap with writing\n"
 		            "new events to the current file."),
 		    5u};
+		Atom<bool> compactEventRanges{
+		    Name("compactEventRanges"),
+		    Comment("How the event ranges of the Run/SubRun records of a file are written.\n"
+		            "true:  one range per subrun, from the first to the last event\n"
+		            "       written to the file (also covers events in between that\n"
+		            "       were not written).\n"
+		            "false: exactly the events written to the file, as one range per\n"
+		            "       block of consecutive event numbers."),
+		    true};
 
 		struct NewSubStringForApp
 		{
@@ -361,8 +372,11 @@ private:
 		bool metadataNeedsRefresh{false};
 		std::string closedFileName{};
 		std::map<art::SubRunID, SubrunStats> subrunStats;
-		std::set<art::SubRunID> writtenSubRuns;
-		std::set<art::RunID> writtenRuns;
+		// Run/SubRun records already written to this file, with the ID of the
+		// (initially empty) range set each record points to.  The ranges are
+		// filled in when the file is closed, see writeEventRanges().
+		std::map<art::SubRunID, unsigned> subRunRangeSetIDs;
+		std::map<art::RunID, unsigned> runRangeSetIDs;
 
 		OutputFileBundle(std::string const& moduleLabel,
 		                 std::string const& processName)
@@ -378,6 +392,7 @@ private:
 	// Implementation Details.
 	void doOpenFile();
 	void closePendingFile(std::unique_ptr<OutputFileBundle>& bundle);
+	void writeEventRanges(OutputFileBundle& bundle);
 	void closeOldestPendingFileIfNeeded();
 	void removeBundleMappings(OutputFileBundle* bundle);
 	void markLateWrite(OutputFileBundle* bundle);
@@ -411,6 +426,7 @@ private:
 	std::unique_ptr<OutputFileBundle> activeFile_{nullptr};
 	std::deque<std::unique_ptr<OutputFileBundle>> pendingFiles_;
 	unsigned const maxOpenFiles_;
+	bool const compactEventRanges_;
 	std::map<RoutingKey, OutputFileBundle*> routeToBundle_;
 	std::map<SubRunIDKey, std::set<OutputFileBundle*>> subRunToBundles_;
 	std::map<unsigned, std::set<OutputFileBundle*>> runToBundles_;
@@ -496,6 +512,7 @@ RootDAQOutMF::RootDAQOutMF(Parameters const& config)
     , dropAllSubRuns_{config().dropAllSubRuns()}
     , moduleLabel_{config.get_PSet().get<string>("module_label")}
     , maxOpenFiles_{config().maxOpenFiles()}
+    , compactEventRanges_{config().compactEventRanges()}
     , filePattern_{modifyFilePattern(config().omConfig().fileName(), config())}
     , tmpDir_{config().tmpDir() == default_tmpDir ? parent_path(filePattern_) : config().tmpDir()}
     , compressionLevel_{config().compressionLevel()}
@@ -651,17 +668,17 @@ void RootDAQOutMF::write(EventPrincipal& ep)
 	++sr.nEvents;
 	if (eid.event() < sr.firstEvent) { sr.firstEvent = eid.event(); }
 	if (eid.event() > sr.lastEvent) { sr.lastEvent = eid.event(); }
+	if (!compactEventRanges_) { sr.events.push_back(eid.event()); }
 	routeToBundle_[makeRoutingKey(ep)] = bundle;
 	subRunToBundles_[makeSubRunIDKey(ep)].insert(bundle);
 }
 
-void RootDAQOutMF::setSubRunAuxiliaryRangeSetID(RangeSet const& rs)
+void RootDAQOutMF::setSubRunAuxiliaryRangeSetID(RangeSet const& /*rs*/)
 {
-	std::lock_guard sentry{mutex_};
-	if (activeFile_)
-	{
-		activeFile_->file->setSubRunAuxiliaryRangeSetID(rs);
-	}
+	// Not used: art's ranges describe the events processed since the last file
+	// switch, which with several open files are not the events of the active
+	// file.  Each file gets its ranges from the events actually written to it,
+	// see writeEventRanges().
 }
 
 void RootDAQOutMF::writeSubRun(SubRunPrincipal& sr)
@@ -684,9 +701,11 @@ void RootDAQOutMF::writeSubRun(SubRunPrincipal& sr)
 	}
 	for (auto* bundle : bundlesToWrite)
 	{
-		if (!bundle->writtenSubRuns.insert(sr.subRunID()).second)
+		if (bundle->subRunRangeSetIDs.count(sr.subRunID()) != 0)
 			continue;
 		markLateWrite(bundle);
+		bundle->file->setSubRunAuxiliaryRangeSetID(RangeSet{sr.subRunID().run()});
+		bundle->subRunRangeSetIDs[sr.subRunID()] = bundle->file->subRunRangeSetID();
 		bundle->file->writeSubRun(sr);
 		bundle->fstats.recordSubRun(sr.subRunID());
 		runToBundles_[makeRunIDKey(sr)].insert(bundle);
@@ -694,13 +713,9 @@ void RootDAQOutMF::writeSubRun(SubRunPrincipal& sr)
 	routeToBundle_[makeRoutingKey(sr)] = targetBundle;
 }
 
-void RootDAQOutMF::setRunAuxiliaryRangeSetID(RangeSet const& rs)
+void RootDAQOutMF::setRunAuxiliaryRangeSetID(RangeSet const& /*rs*/)
 {
-	std::lock_guard sentry{mutex_};
-	if (activeFile_)
-	{
-		activeFile_->file->setRunAuxiliaryRangeSetID(rs);
-	}
+	// Not used, see setSubRunAuxiliaryRangeSetID().
 }
 
 void RootDAQOutMF::writeRun(RunPrincipal& rp)
@@ -719,9 +734,11 @@ void RootDAQOutMF::writeRun(RunPrincipal& rp)
 	}
 	for (auto* bundle : bundlesToWrite)
 	{
-		if (!bundle->writtenRuns.insert(rp.runID()).second)
+		if (bundle->runRangeSetIDs.count(rp.runID()) != 0)
 			continue;
 		markLateWrite(bundle);
+		bundle->file->setRunAuxiliaryRangeSetID(RangeSet{rp.runID().run()});
+		bundle->runRangeSetIDs[rp.runID()] = bundle->file->runRangeSetID();
 		bundle->file->writeRun(rp);
 		bundle->fstats.recordRun(rp.runID());
 	}
@@ -944,6 +961,7 @@ void RootDAQOutMF::doOpenFile()
 void RootDAQOutMF::closePendingFile(std::unique_ptr<OutputFileBundle>& bundle)
 {
 	removeBundleMappings(bundle.get());
+	writeEventRanges(*bundle);
 	if (bundle->metadataNeedsRefresh && hasCatalogMetadata_)
 	{
 		bundle->file->writeFileCatalogMetadata(
@@ -972,6 +990,62 @@ void RootDAQOutMF::closePendingFile(std::unique_ptr<OutputFileBundle>& bundle)
 		metricMan->sendMetric("Output Files Closed", filesClosedInRun_, "files", 3, artdaq::MetricMode::LastPoint | artdaq::MetricMode::Persist);
 	}
 	bundle.reset();
+}
+
+// Fill the range sets of the Run and SubRun records of a file that is about to
+// be closed, from the events written to this file (no matter when they
+// arrived).  compactEventRanges: one range per subrun, from the first to the
+// last event.  Otherwise: one range per block of consecutive event numbers.
+void RootDAQOutMF::writeEventRanges(OutputFileBundle& bundle)
+{
+	for (auto const& [subRunID, stats] : bundle.subrunStats)
+	{
+		if (stats.nEvents == 0)
+		{
+			continue;
+		}
+		RangeSet ranges{subRunID.run()};
+		if (compactEventRanges_)
+		{
+			ranges.emplace_range(subRunID.subRun(), stats.firstEvent, stats.lastEvent + 1);
+		}
+		else
+		{
+			auto events = stats.events;
+			std::sort(events.begin(), events.end());
+			for (size_t i = 0; i < events.size();)
+			{
+				auto const begin = events[i];
+				auto end = begin + 1;
+				// Extend over consecutive (and repeated) event numbers.
+				for (++i; i < events.size() && events[i] <= end; ++i)
+				{
+					end = events[i] + 1;
+				}
+				ranges.emplace_range(subRunID.subRun(), begin, end);
+			}
+		}
+		if (auto const it = bundle.subRunRangeSetIDs.find(subRunID);
+		    it != bundle.subRunRangeSetIDs.end())
+		{
+			bundle.file->addToSubRunRangeSet(it->second, ranges);
+		}
+		else if (!dropAllSubRuns_)
+		{
+			TLOG(TLVL_WARNING) << __func__ << ": " << stats.nEvents << " event(s) of " << subRunID
+			                   << " were written to a file that has no SubRun record for it; their event ranges are not recorded at SubRun level";
+		}
+		if (auto const it = bundle.runRangeSetIDs.find(subRunID.runID());
+		    it != bundle.runRangeSetIDs.end())
+		{
+			bundle.file->addToRunRangeSet(it->second, ranges);
+		}
+		else
+		{
+			TLOG(TLVL_WARNING) << __func__ << ": " << stats.nEvents << " event(s) of " << subRunID
+			                   << " were written to a file that has no Run record for it; their event ranges are not recorded at Run level";
+		}
+	}
 }
 
 void RootDAQOutMF::closeOldestPendingFileIfNeeded()

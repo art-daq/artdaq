@@ -92,6 +92,12 @@ public:
 	void writeResults(ResultsPrincipal& resp);
 	void setRunAuxiliaryRangeSetID(RangeSet const&);
 	void setSubRunAuxiliaryRangeSetID(RangeSet const&);
+	// IDs assigned by the last set*AuxiliaryRangeSetID call, and a way to add
+	// more event ranges to such a range set after its Run/SubRun was written.
+	unsigned runRangeSetID() const { return runRSID_; }
+	unsigned subRunRangeSetID() const { return subRunRSID_; }
+	void addToRunRangeSet(unsigned rangeSetID, RangeSet const&);
+	void addToSubRunRangeSet(unsigned rangeSetID, RangeSet const&);
 	void beginInputFile(RootFileBlock const*,
 	                    FastCloningEnabled fastCloningEnabled);
 	void incrementInputFileNumber();
