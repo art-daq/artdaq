@@ -278,11 +278,13 @@ artdaq::BundleTransfer::~BundleTransfer()
 	if (role_ == Role::kSend)
 	{
 		send_timeout_thread_running_ = false;
-		if (send_timeout_thread_ && send_timeout_thread_->joinable())
+		// The thread sends the remaining Fragments before it ends. Interrupt it if the receiver does not read them.
+		if (send_timeout_thread_ && send_timeout_thread_->joinable() && !send_timeout_thread_->try_join_for(boost::chrono::seconds(10)))
 		{
+			TLOG(TLVL_WARNING) << GetTraceName() << "Rank " << destination_rank() << " is not receiving data, dropping the data that is not sent yet";
+			send_timeout_thread_->interrupt();
 			send_timeout_thread_->join();
 		}
-		send_bundle_fragment_(true);
 	}
 	running_ = false;
 }
@@ -321,6 +323,11 @@ void artdaq::BundleTransfer::send_timeout_thread_proc_()
 		{
 			usleep(5000);
 		}
+	}
+
+	if (!boost::this_thread::interruption_requested())
+	{
+		send_bundle_fragment_(true);
 	}
 }
 
