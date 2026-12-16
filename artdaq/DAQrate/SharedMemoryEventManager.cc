@@ -622,7 +622,14 @@ void artdaq::SharedMemoryEventManager::RunArt(size_t process_index, const std::s
 						ssize_t count = read(stderrpipefd[0], buf, sizeof(buf) - 1);
 						if (count > 0 && capture_art_stderr_)
 						{
-							TLOG(TLVL_ERROR, art_tname) << "art[" << pid << "]" << std::string(buf, count);
+							// art also writes notes to stderr (ignored paths, logger connections): only text that looks like a failure is an Error
+							std::string text(buf, count);
+							bool failure = false;
+							for (auto const& word : {"rror", "ERROR", "xception", "EXCEPTION", "atal", "FATAL", "terminate", "bort", "Segmentation", "ssertion"})
+							{
+								if (text.find(word) != std::string::npos) failure = true;
+							}
+							TLOG(failure ? TLVL_ERROR : TLVL_INFO, art_tname) << "art[" << pid << "]" << text;
 						}
 					}
 				} while (status.si_code != CLD_DUMPED && status.si_code != CLD_KILLED && status.si_code != CLD_EXITED && sts == 0);
