@@ -404,10 +404,10 @@ bool artdaq::BundleTransfer::send_bundle_fragment_(bool forceSend)
 			}
 			else
 			{
-				while (sts != CopyStatus::kSuccess && send_timeout_thread_running_)
+				do
 				{
 					sts = theTransfer_->transfer_fragment_min_blocking_mode(*bundle_fragment_.get(), last_send_timeout_usec_);
-				}
+				} while (sts != CopyStatus::kSuccess && send_timeout_thread_running_);
 				bundle_fragment_.reset(nullptr);
 			}
 			last_copy_status_ = sts;
