@@ -1,7 +1,7 @@
 #define BOOST_TEST_MODULE RequestSender_t
 #include "boost/test/unit_test.hpp"
 
-#include "tracemf.h"
+#include "TRACE/tracemf.h"
 #define TRACE_NAME "RequestSender_t"
 
 #include "artdaq-core/Utilities/configureMessageFacility.hh"

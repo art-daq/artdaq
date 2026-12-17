@@ -285,13 +285,19 @@ artdaq::RawDataType* artdaq::SharedMemoryEventManager::WriteFragmentHeader(detai
 		{
 			TLOG(TLVL_INFO) << "Dropping fragment with sequence id " << frag.sequence_id << " and fragment id " << frag.fragment_id << " because there is no room in the queue and reliable mode is off.";
 		}
-		dropped_data_.emplace_back(frag, std::make_unique<Fragment>(frag.word_count - frag.num_words()));
-		auto it = dropped_data_.rbegin();
+		// dropped_data_ is shared by all receiver threads. The Fragment itself is only touched by the
+		// thread that added it, so take its address under the lock and use that afterwards.
+		Fragment* dropped = nullptr;
+		{
+			std::lock_guard<std::mutex> dlk(dropped_data_mutex_);
+			dropped_data_.emplace_back(frag, std::make_unique<Fragment>(frag.word_count - frag.num_words()));
+			dropped = dropped_data_.back().second.get();
+		}
 
 		TLOG(TLVL_WRITEFRAGMENTHEADER) << "Dropping fragment with sequence id " << frag.sequence_id << " and fragment id " << frag.fragment_id << " into "
-		                               << static_cast<void*>(it->second->dataBegin()) << " sz=" << it->second->dataSizeBytes();
+		                               << static_cast<void*>(dropped->dataBegin()) << " sz=" << dropped->dataSizeBytes();
 
-		return it->second->dataBegin();
+		return dropped->dataBegin();
 	}
 
 	last_backpressure_report_time_ = std::chrono::steady_clock::now();
@@ -324,8 +330,12 @@ artdaq::RawDataType* artdaq::SharedMemoryEventManager::WriteFragmentHeader(detai
 			reinterpret_cast<detail::RawFragmentHeader*>(hdrpos)->word_count = frag.num_words();       // NOLINT(cppcoreguidelines-pro-type-reinterpret-cast)
 			reinterpret_cast<detail::RawFragmentHeader*>(hdrpos)->type = Fragment::ErrorFragmentType;  // NOLINT(cppcoreguidelines-pro-type-reinterpret-cast)
 			TLOG(TLVL_ERROR) << "Dropping over-size fragment with sequence id " << frag.sequence_id << " and fragment id " << frag.fragment_id << " because there is no room in the current buffer for this Fragment! (Keeping header)";
-			dropped_data_.emplace_back(frag, std::make_unique<Fragment>(frag.word_count - frag.num_words()));
-			auto it = dropped_data_.rbegin();
+			Fragment* dropped = nullptr;
+			{
+				std::lock_guard<std::mutex> dlk(dropped_data_mutex_);
+				dropped_data_.emplace_back(frag, std::make_unique<Fragment>(frag.word_count - frag.num_words()));
+				dropped = dropped_data_.back().second.get();
+			}
 
 			oversize_fragment_count_++;
 
@@ -337,8 +347,8 @@ artdaq::RawDataType* artdaq::SharedMemoryEventManager::WriteFragmentHeader(detai
 			}
 
 			TLOG(TLVL_WRITEFRAGMENTHEADER) << "Dropping over-size fragment with sequence id " << frag.sequence_id << " and fragment id " << frag.fragment_id
-			                               << " into " << static_cast<void*>(it->second->dataBegin());
-			return it->second->dataBegin();
+			                               << " into " << static_cast<void*>(dropped->dataBegin());
+			return dropped->dataBegin();
 		}
 	}
 	TLOG(TLVL_WRITEFRAGMENTHEADER) << "WriteFragmentHeader END, seqID=" << frag.sequence_id;
@@ -352,12 +362,15 @@ void artdaq::SharedMemoryEventManager::DoneWritingFragment(detail::RawFragmentHe
 	auto buffer = getBufferForSequenceID_(frag.sequence_id, false, frag.timestamp);
 	if (buffer < 0)
 	{
-		for (auto it = dropped_data_.begin(); it != dropped_data_.end(); ++it)
 		{
-			if (frag.operator==(it->first))  // TODO, ELF 5/26/2023: Workaround until artdaq_core can be fixed for C++20
+			std::lock_guard<std::mutex> dlk(dropped_data_mutex_);
+			for (auto it = dropped_data_.begin(); it != dropped_data_.end(); ++it)
 			{
-				dropped_data_.erase(it);
-				return;
+				if (frag.operator==(it->first))  // TODO, ELF 5/26/2023: Workaround until artdaq_core can be fixed for C++20
+				{
+					dropped_data_.erase(it);
+					return;
+				}
 			}
 		}
 		if (buffer == -1)
