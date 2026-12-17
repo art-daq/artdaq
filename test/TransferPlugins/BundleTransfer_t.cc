@@ -33,10 +33,10 @@ public:
 		addr.sin_family = AF_INET;
 		addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
 		addr.sin_port = 0;
-		BOOST_REQUIRE_EQUAL(bind(listen_fd_, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)), 0);
+		BOOST_REQUIRE_EQUAL(bind(listen_fd_, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)), 0);  // NOLINT
 		BOOST_REQUIRE_EQUAL(listen(listen_fd_, 1), 0);
 		socklen_t len = sizeof(addr);
-		BOOST_REQUIRE_EQUAL(getsockname(listen_fd_, reinterpret_cast<sockaddr*>(&addr), &len), 0);
+		BOOST_REQUIRE_EQUAL(getsockname(listen_fd_, reinterpret_cast<sockaddr*>(&addr), &len), 0);  // NOLINT
 		port_ = ntohs(addr.sin_port);
 	}
 	~StalledReceiver()
@@ -58,7 +58,7 @@ void check_transfer(bool reliable)
 {
 	artdaq::configureMessageFacility("BundleTransfer_t", true, true);
 
-	int port;
+	int port = 0;
 	{
 		StalledReceiver reservation;
 		port = reservation.port();
@@ -144,6 +144,7 @@ void check_transfer(bool reliable)
 		                              expected[ii].dataBegin(), expected[ii].dataEnd());
 	}
 }
+// NOLINTNEXTLINE
 }  // namespace
 
 BOOST_AUTO_TEST_SUITE(BundleTransfer_test)
