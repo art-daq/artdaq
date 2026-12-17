@@ -1,8 +1,8 @@
 #define BOOST_TEST_MODULE BundleTransfer_t
 
+#include "artdaq-core/Utilities/configureMessageFacility.hh"
 #include "artdaq/DAQdata/Globals.hh"
 #include "artdaq/TransferPlugins/MakeTransferPlugin.hh"
-#include "artdaq-core/Utilities/configureMessageFacility.hh"
 #include "cetlib/quiet_unit_test.hpp"
 
 #include <fhiclcpp/ParameterSet.h>
