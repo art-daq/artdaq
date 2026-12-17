@@ -11,6 +11,7 @@
 #include "artdaq/ExternalComms/MakeCommanderPlugin.hh"
 #include "artdaq/TransferPlugins/MakeTransferPlugin.hh"
 
+#include "art/Utilities/UnixSignalHandlers.h"
 #include "cetlib_except/exception.h"
 #include "fhiclcpp/ParameterSet.h"
 
@@ -23,6 +24,11 @@
 #include <utility>
 
 volatile std::sig_atomic_t gSignalStatus = 0;  ///< Stores singal from signal handler
+
+/// art installs its own SIGINT handler after this class is constructed, which replaces signal_handler
+/// and only sets art::shutdown_flag: check both, or the receive loop never ends on SIGINT.
+bool stopRequested() { return gSignalStatus != 0 || art::shutdown_flag != 0; }
+}  // namespace
 
 /**
  * \brief Handle a Unix signal
@@ -100,14 +106,14 @@ artdaq::FragmentPtrs artdaq::TransferWrapper::receiveMessage()
 	static bool initialized = false;
 	static size_t fragments_received = 0;
 
-	while (gSignalStatus == 0)
+	while (!stopRequested())
 	{
 		receivedFragment = false;
 		auto fragmentPtr = std::make_unique<artdaq::Fragment>();
 
 		while (!receivedFragment)
 		{
-			if (gSignalStatus != 0)
+			if (stopRequested())
 			{
 				TLOG(TLVL_INFO) << "Ctrl-C appears to have been hit";
 				return fragmentPtrs;
@@ -309,7 +315,7 @@ void artdaq::TransferWrapper::registerMonitor(bool setup_transfer)
 	while (sts != "Running" && (runningStateTimeout_ == 0 || TimeUtils::GetElapsedTime(start) < runningStateTimeout_))
 	{
 		TLOG(TLVL_DEBUG + 32) << "Dispatcher state: " << sts;
-		if (gSignalStatus != 0)
+		if (stopRequested())
 		{
 			TLOG(TLVL_INFO) << "Ctrl-C appears to have been hit";
 			return;

@@ -824,6 +824,16 @@ artdaq::TransferInterface::CopyStatus artdaq::TCPSocketTransfer::sendData_(const
 			if (errno == EAGAIN /* same as EWOULDBLOCK */)
 			{
 				TLOG(TLVL_DEBUG + 32) << GetTraceName() << "sendFragment EWOULDBLOCK";
+				if (boost::this_thread::interruption_requested())
+				{
+					// The message may be partially sent, so the connection can not be used any more
+					TLOG(TLVL_WARNING) << GetTraceName() << "sendFragment_: interrupted while waiting for the receiver, closing the connection";
+					connect_state = 0;
+					close(send_fd_);
+					send_fd_ = -1;
+					connection_was_lost_ = true;
+					return TransferInterface::CopyStatus::kErrorNotRequiringException;
+				}
 				if (!timeoutArmed || static_cast<size_t>(std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - start_time).count()) < send_timeout_usec)
 				{
 					usleep(sleep_wait_usec);

@@ -276,11 +276,13 @@ artdaq::BundleTransfer::~BundleTransfer()
 	if (role_ == Role::kSend)
 	{
 		send_timeout_thread_running_ = false;
-		if (send_timeout_thread_ && send_timeout_thread_->joinable())
+		// The thread sends the remaining Fragments before it ends. Interrupt it if the receiver does not read them.
+		if (send_timeout_thread_ && send_timeout_thread_->joinable() && !send_timeout_thread_->timed_join(boost::posix_time::seconds(10)))
 		{
+			TLOG(TLVL_WARNING) << GetTraceName() << "Rank " << destination_rank() << " is not receiving data, dropping the data that is not sent yet";
+			send_timeout_thread_->interrupt();
 			send_timeout_thread_->join();
 		}
-		send_bundle_fragment_(true);
 	}
 	running_ = false;
 }
@@ -319,6 +321,11 @@ void artdaq::BundleTransfer::send_timeout_thread_proc_()
 		{
 			usleep(5000);
 		}
+	}
+
+	if (!boost::this_thread::interruption_requested())
+	{
+		send_bundle_fragment_(true);
 	}
 }
 
@@ -395,10 +402,10 @@ bool artdaq::BundleTransfer::send_bundle_fragment_(bool forceSend)
 			}
 			else
 			{
-				while (sts != CopyStatus::kSuccess && send_timeout_thread_running_)
+				do
 				{
 					sts = theTransfer_->transfer_fragment_min_blocking_mode(*bundle_fragment_.get(), last_send_timeout_usec_);
-				}
+				} while (sts != CopyStatus::kSuccess && send_timeout_thread_running_);
 				bundle_fragment_.reset(nullptr);
 			}
 			last_copy_status_ = sts;
