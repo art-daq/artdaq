@@ -225,7 +225,8 @@ std::shared_ptr<ArtdaqEvent> ArtdaqSharedMemoryService::ReadEventFromSharedMemor
 		if (errflag || hdrPtr == nullptr)
 		{  // Buffer was changed out from under reader!
 			incoming_events_->ReleaseBuffer();
-			continue;  // retry
+			output_event.reset();  // the loop only retries while output_event is null
+			continue;              // retry
 		}
 		output_event->header = std::make_shared<artdaq::detail::RawEventHeader>(*hdrPtr);
 		TLOG(TLVL_READEVENT) << "ReadEventFromSharedMemory: Getting Fragment types";
@@ -233,7 +234,8 @@ std::shared_ptr<ArtdaqEvent> ArtdaqSharedMemoryService::ReadEventFromSharedMemor
 		if (errflag)
 		{  // Buffer was changed out from under reader!
 			incoming_events_->ReleaseBuffer();
-			continue;  // retry
+			output_event.reset();  // the loop only retries while output_event is null
+			continue;              // retry
 		}
 		if (fragmentTypes.empty())
 		{
@@ -242,6 +244,7 @@ std::shared_ptr<ArtdaqEvent> ArtdaqSharedMemoryService::ReadEventFromSharedMemor
 			return nullptr;
 		}
 
+		bool read_error = false;
 		for (auto const& type : fragmentTypes)
 		{
 			TLOG(TLVL_READEVENT_3) << "ReadEventFromSharedMemory: Getting all Fragments of type " << static_cast<int>(type);
@@ -249,15 +252,19 @@ std::shared_ptr<ArtdaqEvent> ArtdaqSharedMemoryService::ReadEventFromSharedMemor
 			if (!output_event->fragments[type])
 			{
 				TLOG(TLVL_WARNING) << "Error retrieving Fragments from shared memory! (Most likely due to a buffer overwrite) Retrying...";
-				incoming_events_->ReleaseBuffer();
-				output_event->fragments.clear();
-				continue;
+				read_error = true;
+				break;
 			}
 			// Events coming out of the EventStore are not sorted but need to be sorted by sequence ID before they can be passed to art.
 			std::sort(output_event->fragments[type]->begin(), output_event->fragments[type]->end(), artdaq::fragmentSequenceIDCompare);
 		}
 		TLOG(TLVL_READEVENT) << "ReadEventFromSharedMemory: Releasing buffer";
 		incoming_events_->ReleaseBuffer();
+		if (read_error)
+		{
+			// Lost the buffer mid-read: drop the partial event instead of handing it to art, and read again.
+			output_event.reset();
+		}
 	}
 
 	TLOG(TLVL_READEVENT) << "ReadEventFromSharedMemory END";
@@ -391,8 +398,6 @@ std::shared_ptr<ArtdaqEvent> ArtdaqSharedMemoryService::ReceiveEvent(bool broadc
 		}
 		else
 		{
-			// Reset start time when new event arrives
-			start_time = std::chrono::steady_clock::now();
 			TLOG(TLVL_RECEIVEEVENT_2) << "Adding ArtdaqEvent with run=" << next_event->header->run_id << ", subrun=" << next_event->header->subrun_id << ", seq=" << next_event->header->sequence_id << ", and type " << static_cast<int>(next_event->FirstFragmentType()) << " to event ordering list";
 			if (next_event->FirstFragmentType() == artdaq::Fragment::EndOfDataFragmentType) { end_of_data_received_ = true; }
 			else if (next_event->header->subrun_id < current_subrun_ && next_event->FirstFragmentType() != artdaq::Fragment::RunDataFragmentType && next_event->FirstFragmentType() == artdaq::Fragment::EndOfRunFragmentType)
