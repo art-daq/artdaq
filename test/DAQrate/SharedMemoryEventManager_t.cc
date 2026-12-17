@@ -364,10 +364,11 @@ BOOST_AUTO_TEST_CASE(DroppedData_ConcurrentReceivers)
 	std::vector<std::thread> threads;
 	for (int ii = 0; ii < n_threads; ++ii)
 	{
+		// NOLINTNEXTLINE
 		threads.emplace_back([&t, &failures, ii]() {
 			artdaq::Fragment f(1, ii + 1, artdaq::Fragment::FirstUserFragmentType, 0UL);
 			f.resize(4);
-			auto h = *reinterpret_cast<artdaq::detail::RawFragmentHeader*>(f.headerAddress());  // NOLINT(cppcoreguidelines-pro-type-reinterpret-cast)
+			auto h = *reinterpret_cast<artdaq::detail::RawFragmentHeader*>(f.headerAddress());  // NOLINT
 			for (int jj = 0; jj < n_iterations; ++jj)
 			{
 				auto loc = t.WriteFragmentHeader(h);

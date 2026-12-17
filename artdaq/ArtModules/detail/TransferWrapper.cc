@@ -23,11 +23,13 @@
 #include <string>
 #include <utility>
 
+namespace {                                    // NOLINT
 volatile std::sig_atomic_t gSignalStatus = 0;  ///< Stores singal from signal handler
 
 /// art installs its own SIGINT handler after this class is constructed, which replaces signal_handler
 /// and only sets art::shutdown_flag: check both, or the receive loop never ends on SIGINT.
 bool stopRequested() { return gSignalStatus != 0 || art::shutdown_flag != 0; }
+// NOLINTNEXTLINE
 }  // namespace
 
 /**
