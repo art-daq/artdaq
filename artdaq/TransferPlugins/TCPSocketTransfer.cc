@@ -286,7 +286,7 @@ int artdaq::TCPSocketTransfer::receiveFragmentHeader(detail::RawFragmentHeader& 
 		if (loop_guard > 10) { usleep(1000); }
 		if (++loop_guard > 10010)
 		{
-			TLOG(TLVL_WARNING) << GetTraceName() << "loop guard triggered, returning RECV_TIMEOUT";
+			TLOG(TLVL_INFO) << GetTraceName() << "loop guard triggered, returning RECV_TIMEOUT";
 			usleep(receive_err_wait_us_);
 			setActiveFD_(source_rank(), -1);
 			return RECV_TIMEOUT;
@@ -406,7 +406,8 @@ void artdaq::TCPSocketTransfer::disconnect_receive_socket_(const std::string& ms
 {
 	std::lock_guard<std::mutex> lk(fd_mutex_);
 	auto fd = active_receive_fds_[source_rank()];
-	TLOG(TLVL_WARNING) << GetTraceName() << "disconnect_receive_socket_: " << msg << " Closing socket " << fd << " for rank " << source_rank();
+	// a Stop Message is the normal end of a run, every other reason is a problem
+	TLOG(msg.find("Stop Message") == 0 ? TLVL_INFO : TLVL_WARNING) << GetTraceName() << "disconnect_receive_socket_: " << msg << " Closing socket " << fd << " for rank " << source_rank();
 	close(fd);
 	if (connected_fds_.count(source_rank()) != 0u)
 	{
@@ -652,7 +653,7 @@ void artdaq::TCPSocketTransfer::flush_buffers()
 		}
 		if (bytes_read > 0)
 		{
-			TLOG(TLVL_WARNING) << GetTraceName() << "flush_buffers: Flushed " << bytes_read << " bytes from socket " << fd << " for rank " << rank;
+			TLOG(TLVL_INFO) << GetTraceName() << "flush_buffers: Flushed " << bytes_read << " bytes from socket " << fd << " for rank " << rank;
 		}
 		TLOG(TLVL_INFO) << GetTraceName() << "flush_buffers: Closing socket " << fd << " for rank " << rank;
 		close(fd);
