@@ -1,6 +1,8 @@
 #define BOOST_TEST_MODULE BundleTransfer_t
+
 #include "artdaq/DAQdata/Globals.hh"
 #include "artdaq/TransferPlugins/MakeTransferPlugin.hh"
+#include "artdaq-core/Utilities/configureMessageFacility.hh"
 #include "cetlib/quiet_unit_test.hpp"
 
 #include <fhiclcpp/ParameterSet.h>
@@ -75,13 +77,16 @@ BOOST_AUTO_TEST_CASE(DestructorDoesNotHangWhenReceiverStopsReading)
 	pset.put("max_hold_time_us", 1000);
 	pset.put("host_map", std::vector<fhicl::ParameterSet>{host_ps});
 
-	auto transfer = artdaq::MakeTransferPlugin(pset, "bundle", artdaq::TransferInterface::Role::kSend);
+	fhicl::ParameterSet container_pset;
+	container_pset.put("bundle", pset);
+
+	auto transfer = artdaq::MakeTransferPlugin(container_pset, "bundle", artdaq::TransferInterface::Role::kSend);
 	receiver.accept_connection();
 
 	// Larger than the socket buffers, so the send can never complete
 	for (artdaq::Fragment::sequence_id_t seq = 1; seq <= 2; ++seq)
 	{
-		artdaq::Fragment frag(seq, 1);
+		artdaq::Fragment frag(seq, 1, seq);
 		frag.resize(0x20000);
 		transfer->transfer_fragment_min_blocking_mode(frag, 100000);
 	}

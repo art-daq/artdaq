@@ -23,7 +23,6 @@ cet_test(BundleTransfer_t USE_BOOST_UNIT INSTALL_BIN
   LIBRARIES PRIVATE
   artdaq::DAQdata
   artdaq::TransferPlugins
-  artdaq::TransferPlugins_Bundle_transfer
   TEST_PROPERTIES TIMEOUT 120
 )
 
