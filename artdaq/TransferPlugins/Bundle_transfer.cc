@@ -1,14 +1,12 @@
-#include <memory>
-
 #include "artdaq/DAQdata/Globals.hh"
 #define TRACE_NAME (app_name + "_BundleTransfer").c_str()
 
 #include "artdaq-core/Data/ContainerFragmentLoader.hh"
-#include "artdaq-core/Utilities/TimeUtils.hh"
 #include "artdaq/TransferPlugins/TCPSocketTransfer.hh"
 #include "artdaq/TransferPlugins/TransferInterface.hh"
 
 #include <boost/thread.hpp>
+#include <memory>
 
 namespace artdaq {
 /**
@@ -47,7 +45,7 @@ public:
 		ContainerFragment cf(*bundle_fragment_);
 		TLOG(TLVL_DEBUG + 32) << GetTraceName() << "Retrieving Fragment " << (current_block_index_ + 1) << " of " << cf.block_count();
 		fragment.resizeBytes(cf.fragSize(current_block_index_) - sizeof(detail::RawFragmentHeader));
-		memcpy(fragment.headerAddress(), static_cast<const uint8_t*>(cf.dataBegin()) + cf.fragmentIndex(current_block_index_), cf.fragSize(current_block_index_));
+		memcpy(fragment.headerAddress(), static_cast<const uint8_t*>(cf.dataBegin()) + cf.fragmentIndex(current_block_index_), cf.fragSize(current_block_index_));  // NOLINT
 		current_block_index_++;
 		if (current_block_index_ >= cf.block_count())  // Index vs. count!
 		{
@@ -71,7 +69,7 @@ public:
 		}
 		ContainerFragment cf(*bundle_fragment_);
 		TLOG(TLVL_DEBUG + 32) << GetTraceName() << "Retrieving Fragment Header " << (current_block_index_ + 1) << " of " << cf.block_count();
-		memcpy(&header, static_cast<const uint8_t*>(cf.dataBegin()) + cf.fragmentIndex(current_block_index_), sizeof(detail::RawFragmentHeader));
+		memcpy(&header, static_cast<const uint8_t*>(cf.dataBegin()) + cf.fragmentIndex(current_block_index_), sizeof(detail::RawFragmentHeader));  // NOLINT
 		return current_rank_;
 	}
 
@@ -89,7 +87,7 @@ public:
 		}
 		ContainerFragment cf(*bundle_fragment_);
 		TLOG(TLVL_DEBUG + 32) << GetTraceName() << "Retrieving Fragment Data " << (current_block_index_ + 1) << " of " << cf.block_count();
-		memcpy(destination, static_cast<const uint8_t*>(cf.dataBegin()) + cf.fragmentIndex(current_block_index_) + sizeof(detail::RawFragmentHeader), cf.fragSize(current_block_index_) - sizeof(detail::RawFragmentHeader));
+		memcpy(destination, static_cast<const uint8_t*>(cf.dataBegin()) + cf.fragmentIndex(current_block_index_) + sizeof(detail::RawFragmentHeader), cf.fragSize(current_block_index_) - sizeof(detail::RawFragmentHeader));  // NOLINT
 		current_block_index_++;
 		if (current_block_index_ >= cf.block_count())  // Index vs. count!
 		{
@@ -207,7 +205,6 @@ private:
 	BundleTransfer& operator=(BundleTransfer const&) = delete;
 	BundleTransfer& operator=(BundleTransfer&&) = delete;
 
-private:
 	std::unique_ptr<TransferInterface> theTransfer_;
 	size_t send_threshold_bytes_;
 	size_t max_hold_size_bytes_;
@@ -227,9 +224,6 @@ private:
 	std::atomic<bool> last_send_call_reliable_{true};
 	std::atomic<size_t> last_send_timeout_usec_{1000000};
 	std::atomic<bool> running_{true};
-	int stop_abort_timeout_ms_;                    // How long the destructor waits for the send thread before aborting the socket
-	std::atomic<bool> aborted_{false};             // Set when the in-flight Bundle was abandoned at teardown
-	std::atomic<bool> send_thread_exited_{false};  // Set by send_timeout_thread_proc_ on return
 	std::mutex fragment_mutex_;
 	std::condition_variable fragment_cv_;
 
@@ -254,7 +248,7 @@ private:
 		if (!metricMan) return;
 		auto rankString = std::to_string(destination_rank());
 		metricMan->sendMetric("Bundle Buffer Occupancy to Rank " + rankString, current_buffer_size_bytes_.load(), "B", 2, MetricMode::LastPoint);
-		metricMan->sendMetric("Bundle Buffer Events to Rank " + rankString, static_cast<unsigned long>(fragment_buffer_.size()), "events", 2, MetricMode::LastPoint);
+		metricMan->sendMetric("Bundle Buffer Events to Rank " + rankString, static_cast<unsigned long>(fragment_buffer_.size()), "events", 2, MetricMode::LastPoint);  // NOLINT
 		double oldestAge = fragment_buffer_.empty() ? 0.0 : std::chrono::duration<double>(std::chrono::steady_clock::now() - buffer_oldest_time_).count();
 		metricMan->sendMetric("Bundle Buffer Oldest Event Age to Rank " + rankString, oldestAge, "s", 2, MetricMode::LastPoint);
 	}
@@ -266,7 +260,6 @@ artdaq::BundleTransfer::BundleTransfer(const fhicl::ParameterSet& pset, Role rol
     , send_threshold_bytes_(pset.get<size_t>("send_threshold_bytes", 10 * 0x100000))  // 10 MB
     , max_hold_size_bytes_(pset.get<size_t>("max_hold_size_bytes", 1000 * 0x100000))  // 1000 MB
     , max_hold_time_us_(pset.get<int>("max_hold_time_us", 100000))                    // 0.1 s
-    , stop_abort_timeout_ms_(pset.get<int>("stop_abort_timeout_ms", 10000))           // 10 s
 {
 	TLOG(TLVL_INFO) << GetTraceName() << "Begin BundleTransfer constructor";
 	TLOG(TLVL_INFO) << GetTraceName() << "Constructing TCPSocketTransfer";
@@ -283,37 +276,12 @@ artdaq::BundleTransfer::~BundleTransfer()
 	if (role_ == Role::kSend)
 	{
 		send_timeout_thread_running_ = false;
-		if (send_timeout_thread_ && send_timeout_thread_->joinable())
+		// The thread sends the remaining Fragments before it ends. Interrupt it if the receiver does not read them.
+		if (send_timeout_thread_ && send_timeout_thread_->joinable() && !send_timeout_thread_->timed_join(boost::posix_time::seconds(10)))
 		{
-			// The send thread may be blocked in a TCP write that the receiver is not draining
-			// (back-pressure). Wait a bounded time, then abort the socket so the thread returns;
-			// otherwise the BoardReader Stop transition hangs until the run-control timeout.
-			auto wait_start = std::chrono::steady_clock::now();
-			while (!send_thread_exited_ && TimeUtils::GetElapsedTimeMilliseconds(wait_start) < static_cast<size_t>(stop_abort_timeout_ms_))
-			{
-				usleep(10000);
-			}
-			if (!send_thread_exited_)
-			{
-				TLOG(TLVL_WARNING) << GetTraceName() << "Send thread still blocked after " << stop_abort_timeout_ms_
-				                   << " ms at teardown; aborting in-flight Bundle to rank " << destination_rank()
-				                   << " (receiver not draining). Buffered data is dropped.";
-				aborted_ = true;
-				theTransfer_->abort_send();
-			}
+			TLOG(TLVL_WARNING) << GetTraceName() << "Rank " << destination_rank() << " is not receiving data, dropping the data that is not sent yet";
+			send_timeout_thread_->interrupt();
 			send_timeout_thread_->join();
-		}
-		if (!aborted_)
-		{
-			send_bundle_fragment_(true);
-		}
-		else
-		{
-			std::lock_guard<std::mutex> lk(fragment_mutex_);
-			TLOG(TLVL_WARNING) << GetTraceName() << "Dropping " << fragment_buffer_.size() << " buffered Fragments ("
-			                   << current_buffer_size_bytes_ << " bytes) after Bundle abort";
-			fragment_buffer_.clear();
-			current_buffer_size_bytes_ = 0;
 		}
 	}
 	running_ = false;
@@ -326,13 +294,12 @@ void artdaq::BundleTransfer::start_timeout_thread_()
 		send_timeout_thread_->join();
 	}
 	send_timeout_thread_running_ = true;
-	send_thread_exited_ = false;
 	TLOG(TLVL_INFO) << GetTraceName() << "Starting Send Timeout Thread";
 
 	try
 	{
 		send_timeout_thread_ = std::make_unique<boost::thread>(&BundleTransfer::send_timeout_thread_proc_, this);
-		char tname[16];                                            // Size 16 - see man page pthread_setname_np(3) and/or prctl(2)
+		char tname[16];                                            // NOLINT Size 16 - see man page pthread_setname_np(3) and/or prctl(2)
 		snprintf(tname, sizeof(tname) - 1, "%d-SNDTMO", my_rank);  // NOLINT
 		tname[sizeof(tname) - 1] = '\0';                           // assure term. snprintf is not too evil :)
 		auto handle = send_timeout_thread_->native_handle();
@@ -341,7 +308,7 @@ void artdaq::BundleTransfer::start_timeout_thread_()
 	catch (const boost::exception& e)
 	{
 		TLOG(TLVL_ERROR) << GetTraceName() << "Caught boost::exception starting Send Timeout thread: " << boost::diagnostic_information(e) << ", errno=" << errno;
-		std::cerr << GetTraceName() << "Caught boost::exception starting Send Timeout thread: " << boost::diagnostic_information(e) << ", errno=" << errno << std::endl;
+		std::cerr << GetTraceName() << "Caught boost::exception starting Send Timeout thread: " << boost::diagnostic_information(e) << ", errno=" << errno << std::endl;  // NOLINT
 		exit(5);
 	}
 }
@@ -355,7 +322,11 @@ void artdaq::BundleTransfer::send_timeout_thread_proc_()
 			usleep(5000);
 		}
 	}
-	send_thread_exited_ = true;
+
+	if (!boost::this_thread::interruption_requested())
+	{
+		send_bundle_fragment_(true);
+	}
 }
 
 bool artdaq::BundleTransfer::check_send_(bool force)
@@ -431,10 +402,10 @@ bool artdaq::BundleTransfer::send_bundle_fragment_(bool forceSend)
 			}
 			else
 			{
-				while (sts != CopyStatus::kSuccess && send_timeout_thread_running_)
+				do
 				{
 					sts = theTransfer_->transfer_fragment_min_blocking_mode(*bundle_fragment_.get(), last_send_timeout_usec_);
-				}
+				} while (sts != CopyStatus::kSuccess && send_timeout_thread_running_);
 				bundle_fragment_.reset(nullptr);
 			}
 			last_copy_status_ = sts;

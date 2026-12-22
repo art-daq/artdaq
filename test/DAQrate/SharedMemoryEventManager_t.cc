@@ -8,13 +8,15 @@
 #include "cetlib/quiet_unit_test.hpp"
 #include "cetlib_except/exception.h"
 
+#include <atomic>
 #include <thread>
+#include <vector>
 
 BOOST_AUTO_TEST_SUITE(SharedMemoryEventManager_test)
 
 artdaq::detail::RawFragmentHeader GetHeader(artdaq::FragmentPtr const& frag)
 {
-	return *reinterpret_cast<artdaq::detail::RawFragmentHeader*>(frag->headerAddress());  // NOLINT(cppcoreguidelines-pro-type-reinterpret-cast)
+	return *reinterpret_cast<artdaq::detail::RawFragmentHeader*>(frag->headerAddress());  // NOLINT(runtime/casting,cppcoreguidelines-pro-type-reinterpret-cast)
 }
 
 BOOST_AUTO_TEST_CASE(Construct)
@@ -50,7 +52,8 @@ BOOST_AUTO_TEST_CASE(AddFragment)
 	artdaq::SharedMemoryEventManager t(pset, pset);
 	t.startRun(1);
 
-	artdaq::FragmentPtr frag(new artdaq::Fragment(1, 0, artdaq::Fragment::FirstUserFragmentType, 0UL)), tmpFrag;
+	artdaq::FragmentPtr frag(new artdaq::Fragment(1, 0, artdaq::Fragment::FirstUserFragmentType, 0UL));
+	artdaq::FragmentPtr tmpFrag = nullptr;
 	frag->resize(4);
 	for (auto ii = 0; ii < 4; ++ii)
 	{
@@ -76,7 +79,9 @@ BOOST_AUTO_TEST_CASE(DataFlow)
 	artdaq::SharedMemoryEventManager t(pset, pset);
 	t.startRun(1);
 
-	artdaq::FragmentPtr frag(new artdaq::Fragment(1, 0, artdaq::Fragment::FirstUserFragmentType, 0UL)), tmpFrag;
+	artdaq::FragmentPtr frag(new artdaq::Fragment(1, 0, artdaq::Fragment::FirstUserFragmentType, 0UL));
+	artdaq::FragmentPtr tmpFrag = nullptr;
+
 	frag->resize(4);
 	for (auto ii = 0; ii < 4; ++ii)
 	{
@@ -123,7 +128,9 @@ BOOST_AUTO_TEST_CASE(EndOfData)
 	artdaq::SharedMemoryEventManager t(pset, pset);
 	t.startRun(1);
 
-	artdaq::FragmentPtr frag(new artdaq::Fragment(1, 0, artdaq::Fragment::FirstUserFragmentType, 0UL)), tmpFrag;
+	artdaq::FragmentPtr frag(new artdaq::Fragment(1, 0, artdaq::Fragment::FirstUserFragmentType, 0UL));
+	artdaq::FragmentPtr tmpFrag = nullptr;
+
 	frag->resize(4);
 	for (auto ii = 0; ii < 4; ++ii)
 	{
@@ -179,7 +186,9 @@ BOOST_AUTO_TEST_CASE(TooManyFragments_InterleavedWrites)
 	artdaq::SharedMemoryEventManager t(pset, pset);
 	t.startRun(1);
 
-	artdaq::FragmentPtr frag(new artdaq::Fragment(1, 0, artdaq::Fragment::FirstUserFragmentType, 0UL)), tmpFrag;
+	artdaq::FragmentPtr frag(new artdaq::Fragment(1, 0, artdaq::Fragment::FirstUserFragmentType, 0UL));
+	artdaq::FragmentPtr tmpFrag = nullptr;
+
 	frag->resize(4);
 	for (auto ii = 0; ii < 4; ++ii)
 	{
@@ -257,7 +266,9 @@ BOOST_AUTO_TEST_CASE(TooManyFragments_DiscreteWrites)
 	artdaq::SharedMemoryEventManager t(pset, pset);
 	t.startRun(1);
 
-	artdaq::FragmentPtr frag(new artdaq::Fragment(1, 0, artdaq::Fragment::FirstUserFragmentType, 0UL)), tmpFrag;
+	artdaq::FragmentPtr frag(new artdaq::Fragment(1, 0, artdaq::Fragment::FirstUserFragmentType, 0UL));
+	artdaq::FragmentPtr tmpFrag = nullptr;
+
 	frag->resize(4);
 	for (auto ii = 0; ii < 4; ++ii)
 	{
@@ -322,6 +333,67 @@ BOOST_AUTO_TEST_CASE(TooManyFragments_DiscreteWrites)
 	TLOG(TLVL_INFO) << "Test TooManyFragments_DiscreteWrites END";
 }
 
+// dropped_data_ is shared by all receiver threads; concurrent drops/erases used to corrupt the list
+// (crash or lost entries). Each thread must always find and consume its own dropped-data entry.
+BOOST_AUTO_TEST_CASE(DroppedData_ConcurrentReceivers)
+{
+	TLOG(TLVL_INFO) << "Test DroppedData_ConcurrentReceivers BEGIN";
+	fhicl::ParameterSet pset;
+	pset.put("use_art", false);
+	pset.put("init_fragment_count", 0);
+	pset.put("buffer_count", 2);
+	pset.put("max_event_size_bytes", 1000);
+	pset.put("expected_fragments_per_event", 1);
+	pset.put("stale_buffer_timeout_usec", 100000);
+	artdaq::SharedMemoryEventManager t(pset, pset);
+	t.startRun(1);
+
+	// Complete sequence ID 1 so that any further fragment for it is dropped
+	artdaq::FragmentPtr frag(new artdaq::Fragment(1, 0, artdaq::Fragment::FirstUserFragmentType, 0UL));
+	frag->resize(4);
+	auto hdr = GetHeader(frag);
+	auto fragLoc = t.WriteFragmentHeader(hdr);
+	memcpy(fragLoc, frag->dataBegin(), 4 * sizeof(artdaq::RawDataType));
+	t.DoneWritingFragment(hdr);
+	BOOST_REQUIRE_EQUAL(t.GetArtEventCount(), 1);
+
+#if !ART_SUPPORTS_DUPLICATE_EVENTS
+	constexpr int n_threads = 8;
+	constexpr int n_iterations = 200;
+	std::atomic<int> failures{0};
+	std::vector<std::thread> threads;
+	for (int ii = 0; ii < n_threads; ++ii)
+	{
+		// NOLINTNEXTLINE
+		threads.emplace_back([&t, &failures, ii]() {
+			artdaq::Fragment f(1, ii + 1, artdaq::Fragment::FirstUserFragmentType, 0UL);
+			f.resize(4);
+			auto h = *reinterpret_cast<artdaq::detail::RawFragmentHeader*>(f.headerAddress());  // NOLINT
+			for (int jj = 0; jj < n_iterations; ++jj)
+			{
+				auto loc = t.WriteFragmentHeader(h);
+				if (loc == nullptr || loc != t.GetDroppedDataAddress(h))
+				{
+					failures++;
+				}
+				t.DoneWritingFragment(h);
+				// The entry must be consumed by DoneWritingFragment
+				if (t.GetDroppedDataAddress(h) != nullptr)
+				{
+					failures++;
+				}
+			}
+		});
+	}
+	for (auto& th : threads)
+	{
+		th.join();
+	}
+	BOOST_REQUIRE_EQUAL(failures.load(), 0);
+#endif
+	TLOG(TLVL_INFO) << "Test DroppedData_ConcurrentReceivers END";
+}
+
 // SharedMemoryEventManager should print error messages, but consume data for buffers which have timed out
 BOOST_AUTO_TEST_CASE(ConsumeDroppedData_Active)
 {
@@ -334,7 +406,9 @@ BOOST_AUTO_TEST_CASE(ConsumeDroppedData_Active)
 	pset.put("expected_fragments_per_event", 2);
 	pset.put("stale_buffer_timeout_usec", 100000);
 
-	artdaq::FragmentPtr frag(new artdaq::Fragment(1, 0, artdaq::Fragment::FirstUserFragmentType, 0UL)), tmpFrag;
+	artdaq::FragmentPtr frag(new artdaq::Fragment(1, 0, artdaq::Fragment::FirstUserFragmentType, 0UL));
+	artdaq::FragmentPtr tmpFrag = nullptr;
+
 	frag->resize(4);
 	for (auto ii = 0; ii < 4; ++ii)
 	{
