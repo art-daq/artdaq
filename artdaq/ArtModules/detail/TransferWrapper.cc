@@ -180,7 +180,8 @@ artdaq::FragmentPtrs artdaq::TransferWrapper::receiveMessage()
 				else
 				{
 					auto tlvl = TLVL_DEBUG + 33;
-					if (artdaq::TimeUtils::GetElapsedTime(last_report_) > 1.0 && artdaq::TimeUtils::GetElapsedTime(last_received_data_) > 1.0)
+					// Warn once when data stops arriving, then once a minute (was every second, e.g. between runs)
+					if (artdaq::TimeUtils::GetElapsedTime(last_received_data_) > 1.0 && (last_report_ < last_received_data_ || artdaq::TimeUtils::GetElapsedTime(last_report_) > 60.0))
 					{
 						tlvl = TLVL_WARNING;
 						last_report_ = std::chrono::steady_clock::now();
@@ -441,7 +442,15 @@ std::string artdaq::TransferWrapper::getDispatcherStatus()
 	}
 	catch (std::exception const& ex)
 	{
-		TLOG(TLVL_WARNING) << "An exception was thrown trying to collect the Dispatcher's status. Most likely cause is the application is no longer running.";
+		// Polled while waiting for the Dispatcher: warn once a minute, with the reason
+		static std::chrono::steady_clock::time_point last_warning;
+		auto tlvl = TLVL_DEBUG + 33;
+		if (artdaq::TimeUtils::GetElapsedTime(last_warning) > 60.0)
+		{
+			tlvl = TLVL_WARNING;
+			last_warning = std::chrono::steady_clock::now();
+		}
+		TLOG(tlvl) << "An exception was thrown trying to collect the Dispatcher's status. Most likely cause is the application is not running: " << ex.what();
 		return "";
 	}
 }

@@ -405,7 +405,8 @@ void artdaq::TCPSocketTransfer::disconnect_receive_socket_(const std::string& ms
 {
 	std::lock_guard<std::mutex> lk(fd_mutex_);
 	auto fd = active_receive_fds_[source_rank()];
-	TLOG(TLVL_WARNING) << GetTraceName() << "disconnect_receive_socket_: " << msg << " Closing socket " << fd << " for rank " << source_rank();
+	// a Stop Message is the normal end of a run, every other reason is a problem
+	TLOG(msg.find("Stop Message") == 0 ? TLVL_INFO : TLVL_WARNING) << GetTraceName() << "disconnect_receive_socket_: " << msg << " Closing socket " << fd << " for rank " << source_rank();
 	close(fd);
 	if (connected_fds_.count(source_rank()) != 0u)
 	{

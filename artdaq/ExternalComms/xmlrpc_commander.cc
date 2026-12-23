@@ -1523,6 +1523,8 @@ std::string xmlrpc_commander::send_command_(const std::string& command)
 	}
 	catch (...)  // NOLINT
 	{
+		// A status poll of an application that is not running is not an error here: the caller decides what to report
+		if (command == "status") { throw; }
 		std::stringstream errmsg;
 		errmsg << "Problem attempting " << command << " XML-RPC call on host " << serverUrl_
 		       << "; possible causes are malformed FHiCL or nonexistent process at requested port";
