@@ -36,8 +36,8 @@ artdaq::DataReceiverManager::DataReceiverManager(const fhicl::ParameterSet& pset
 
 	if (non_reliable_mode_enabled_)
 	{
-		TLOG(TLVL_INFO) << "DataReceiverManager is configured to drop data after " << non_reliable_mode_retry_count_
-		                << " failed attempts to put data into the SharedMemoryEventManager! If this is unexpected, please check your configuration!";
+		TLOG(TLVL_WARNING) << "DataReceiverManager is configured to drop data after " << non_reliable_mode_retry_count_
+		                   << " failed attempts to put data into the SharedMemoryEventManager! If this is unexpected, please check your configuration!";
 	}
 
 	if (enabled_srcs_empty)
