@@ -285,7 +285,7 @@ int artdaq::TCPSocketTransfer::receiveFragmentHeader(detail::RawFragmentHeader& 
 		if (loop_guard > 10) { usleep(1000); }
 		if (++loop_guard > 10010)  // NOLINT(runtime/increment_decrement)
 		{
-			TLOG(TLVL_INFO) << GetTraceName() << "loop guard triggered, returning RECV_TIMEOUT";
+			TLOG(TLVL_WARNING) << GetTraceName() << "loop guard triggered, returning RECV_TIMEOUT";
 			usleep(receive_err_wait_us_);
 			setActiveFD_(source_rank(), -1);
 			return RECV_TIMEOUT;
@@ -652,7 +652,7 @@ void artdaq::TCPSocketTransfer::flush_buffers()
 		}
 		if (bytes_read > 0)
 		{
-			TLOG(TLVL_INFO) << GetTraceName() << "flush_buffers: Flushed " << bytes_read << " bytes from socket " << fd << " for rank " << rank;
+			TLOG(TLVL_WARNING) << GetTraceName() << "flush_buffers: Flushed " << bytes_read << " bytes from socket " << fd << " for rank " << rank;
 		}
 		TLOG(TLVL_INFO) << GetTraceName() << "flush_buffers: Closing socket " << fd << " for rank " << rank;
 		close(fd);
